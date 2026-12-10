@@ -1,0 +1,214 @@
+---
+title: "Plot `vcftools --relatedness2` results"
+author: "Erin Chille"
+date: "`r format(Sys.time(), '%d %B, %Y')`"
+output:
+  html_document:
+  highlight: tango
+  number_sections: no
+  theme: default
+  toc: yes
+  toc_depth: 3
+  toc_float:
+    collapsed: no
+    smooth_scroll: yes
+---
+
+
+```{r setup, echo=FALSE, message=FALSE, warning=FALSE}
+# Setup R env. Load packages and set default image export formats, size and resolution.
+rm(list = ls()) #clear environment
+library(dplyr)
+library(tidyverse)
+library(RColorBrewer)
+library(ggplot2)
+library(circlize)
+library(colorspace)
+library(ComplexHeatmap)
+library(vegan)
+```
+
+
+Read in metadata
+```{r}
+## Read metadata and join site info
+meta <- readr::read_csv("1-Popgen_analysis/1-Data/WGS_sample_metadata.csv")
+meta$Site <- sub(" .*", "", meta$Site)
+meta$Site <- as.factor(meta$Site)
+row.names(meta) <- meta$ID
+
+sites <- readr::read_csv("1-Popgen_analysis/1-Data/Ulithi23_site_metadata.csv")
+
+meta <- left_join(meta, sites, by = join_by("Site" == "site"))
+
+genetic_cov <- read_csv("1-Popgen_analysis/3-Output/Ulithi23_genetic_structure_covariates.csv")
+names(genetic_cov) <- c("sample_id", "G.PC1", "G.PC2", "G.PC3", "Kin.Group")
+
+meta <- meta %>% left_join(genetic_cov, by = join_by("ID" == "sample_id"))
+
+meta$Site <- factor(meta$Site, levels = c(
+  "Falalop",
+  "Asor",
+  "MogMog",
+  "Federai",
+  "Sorghlei",
+  "Fetabul",
+  "Laam",
+  "Pigleilei",
+  "Sohng",
+  "Yealeil"
+))
+```
+
+Set colors for sites
+```{r}
+# set site colors
+site.col <- c(
+   "Falalop" = "#CB6876",
+  "Asor" = "#F0A202",
+  "MogMog"  = "#F18805",
+  "Federai" = "#C45E45",
+  "Sorghlei" = "#B7775C",
+  "Fetabul" = "#A6CEE3",
+  "Laam" = "#41B6C4",
+  "Pigleilei" = "#A1DAB4",
+  "Sohng" = "#7581AE",
+  "Yealeil" = "#7FDBFF")
+
+degree.col <- c("High" = "navajowhite3",
+                  "Low" = "#67a69a")
+
+group.col <- c(
+ Group1    = "#7C9FA0",  # coastal blue
+  Group2    = "#98B6BA",  # bright aqua
+  Group3    = "#C0D6D3",  # mid ocean blue
+  Group4    = "#EBF4EE",  # deeper blue
+  Group5    = "#D3DFD4",  # indigo anchor
+  Group6    = "#D2E6E2",  # sea-glass teal
+  Group7    = "#8BA6A1",  # softened steel blue
+  Group8    = "#4A7377",  # blue-teal bridge
+  Ungrouped = "#C0BBB1"
+)
+```
+
+## PLINK1.9 IBS distance
+
+Results for PLINK1.9 IBS distance
+```{r}
+#*Data matrix*
+data1 <- read.table("1-Popgen_analysis/1-Data/Ulithi23_ULFMv1.ldpruned.ibs.mibs", sep='\t', comment.char='', check.names=FALSE)
+data1.ids <- read.table("1-Popgen_analysis/1-Data/Ulithi23_ULFMv1.ldpruned.ibs.mibs.id", header = F, sep='\t', comment.char='', check.names=FALSE)
+
+#Clean names
+rownames(data1) <- data1.ids$V1
+names(data1) <- data1.ids$V2
+
+head(data1)
+```
+
+Set heatmap colors
+```{r}
+col_fun_prop <- colorRamp2(
+  c(0.85, 0.88, 1.00),
+  c("#f7fcfb",  # near-white green
+    "#7fc2b5",  # muted teal-green
+    "#3f8f83")  # deeper sea green (diagonal)
+)
+```
+
+Plot as heatmap
+```{r}
+# Plot as heatmap
+
+# Order metadata rows by matrix rows
+rownames(meta) <- meta$ID
+hm_meta <- meta[row.names(data1), ]
+
+# Make annotation matrix
+hmSite <- dplyr::select(hm_meta, Site, Kin.Group)
+hm_ann_col <- HeatmapAnnotation(df = hmSite,
+                                col = list(
+                                  Site = site.col,
+                                  Kin.Group = group.col
+                                  )
+                                ) #make dataframe for column naming # make dataframe for column naming
+
+hm_ibs <- Heatmap(
+  data1,
+  top_annotation = hm_ann_col,
+  col = col_fun_prop,
+  show_row_names = FALSE,
+  show_column_dend = TRUE,
+  column_dend_height = unit(1, "in"),
+  column_names_side = "top",
+  heatmap_legend_param = list(
+    title = "IBS",
+    at = c(0.85, 0.88, 1.00),
+    labels = c("0.85", "0.88", "1.00"),
+    title_gp = gpar(fontsize = 12)
+  ),
+  cell_fun = function(j, i, x, y, width, height, fill) {
+    if (i == j) {
+      grid.rect(x, y, width, height,
+                gp = gpar(fill = fill, col = "grey40", lwd = 0.8))
+    }
+  }
+)
+
+draw(hm_ibs)
+```
+
+Create histogram of IBS values
+```{r}
+data.nosame <- data1 %>% 
+  rownames_to_column(var = "INDV1") %>% 
+  pivot_longer(values_to = "ibs", names_to = "INDV2", cols = 2:101) %>% 
+  filter(INDV1 != INDV2) %>% 
+  left_join(
+    genetic_cov %>% dplyr::select(sample_id, Kin.Group),
+    by = join_by(INDV1 == sample_id)
+  ) %>% 
+  left_join(
+    genetic_cov %>% dplyr::select(sample_id, Kin.Group),
+    by = join_by(INDV2 == sample_id)
+  ) %>% 
+  mutate(same_group = ifelse(Kin.Group.x == "Ungrouped" | Kin.Group.y == "Ungrouped", "N", 
+                             ifelse(Kin.Group.x == Kin.Group.y, "Y", "N"))
+  )
+  
+summary(data.nosame$ibs)
+
+ibs_dist <- data.nosame %>% 
+  ggplot(aes(ibs)) +
+  geom_histogram(fill = "#7fc2b5", color = "#3f8f83", alpha = 0.3, bins = 100) +
+      geom_vline(
+    xintercept = 0.877,
+    color = "grey",
+    linetype = "dashed",
+    linewidth = 1
+  ) +
+  theme_light(); ibs_dist
+
+data.nosame %>% 
+  summarise(
+    "max ungrouped" = max(ibs[same_group == "N"], na.rm = TRUE),
+    "min grouped" = min(ibs[same_group == "Y"], na.rm = TRUE)
+  )
+
+ggplot(data.nosame, aes(y = ibs, x = same_group, color = same_group)) + 
+  geom_jitter(alpha = 0.5) +
+  geom_boxplot(alpha = 0) +
+  theme_bw()
+```
+
+Save results
+```{r}
+pdf("1-Popgen_analysis/3-Output/Ulithi23_ULFMv1.ibs.pdf", width = 15, height = 12)
+hm_ibs
+dev.off()
+
+pdf("1-Popgen_analysis/3-Output/Ulithi23_ULFMv1.ibs_hist.pdf", height = 3, width = 5)
+ibs_dist
+dev.off()
+```
+

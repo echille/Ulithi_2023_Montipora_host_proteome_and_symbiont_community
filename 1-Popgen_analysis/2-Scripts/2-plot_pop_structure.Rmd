@@ -1,0 +1,411 @@
+---
+title: "Ulithi23 Population Structure Visualiation"
+author: "Erin Chille"
+output: html_document
+date: "`r Sys.Date()`"
+---
+
+### Goal:
+To visualize results (I) PLINK2 PCA and (II) ADMIXTURE analysis. These were calculated from a VCF that was filtered to retain alleles in linkage equilibrium, with MAF < 0.05 and missingness < 0.1
+
+
+## Set up workspace
+
+1. Clear environment and load package(s)
+```{r}
+rm(list = ls()) #clear environment
+options(scipen = 999)
+library(dplyr)
+library(tidyverse)
+library(RColorBrewer)
+library(ggnewscale)
+library(mapmixture)
+```
+
+2. Read in metadata
+```{r}
+## Read metadata and join site info
+meta <- readr::read_csv("5-Mcapitata-genotyping/1-Data/WGS_sample_metadata.csv")
+meta$Site <- sub(" .*", "", meta$Site)
+meta$Site <- as.factor(meta$Site)
+row.names(meta) <- meta$ID
+
+sites <- readr::read_csv("5-Mcapitata-genotyping/1-Data/Ulithi23_site_metadata.csv")
+```
+
+3. Set colors for sites
+```{r}
+site.col <- c(
+  "Asor"       = "#C97B63",
+  "Falalop"    = "#C89B5A",
+  "Federai"    = "#C7B86A",
+  "Fetabul"    = "#9FBF7A",
+  "Laam"       = "#7FB38A",
+  "MogMog"     = "#6FAFB0",
+  "Pigleilei"  = "#7FA6C9",
+  "Sohng"      = "#8C9FD9",
+  "Sorghlei"   = "#A68CCF",
+  "Yealeil"    = "#C28BBF"
+)
+```
+
+## PCA
+
+1. Load in PCA data
+```{r}
+eigenval <- read.table("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.kins_removed.pca.eigenval", sep='\t', comment.char='', check.names=FALSE)
+eigenvec <- read.table("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.kins_removed.pca.eigenvec", sep='\t', header = FALSE, comment.char='', check.names=FALSE)
+names(eigenvec) <- c("Fam_ID", "Ind_ID", paste("PC", seq(1,20), sep = ""))
+```
+
+2. Make PCA
+```{r}
+percentVar <- data.frame("PC" = seq(1:nrow(eigenval)), 
+                         "PVE" = eigenval/sum(eigenval)*100)
+
+pv_plot <- percentVar %>% 
+  ggplot(aes(V1)) +
+  geom_histogram(fill = "#7fc2b5", color = "#3f8f83", alpha = 0.3, bins = 10) +
+  theme_bw() +
+  xlab("Percent Variation") +
+  ylab("PC Count") +
+  theme(panel.border = element_blank(), # Set border
+        panel.grid.major = element_blank(), #Set major gridlines
+        panel.grid.minor = element_blank(), #Set minor gridlines
+        axis.line = element_line(colour = "black", size = 0.6), #Set axes color
+        plot.background=element_blank(), #Set the plot background
+        axis.title = element_text(size = 14)) ; pv_plot
+
+meta <- filter(meta, ID%in%eigenvec$Ind_ID)
+all.equal(meta$ID, eigenvec$Ind_ID)
+
+df <- data.frame(meta, eigenvec)
+
+df <- left_join(df, sites, by = join_by("Site" == "Island"))
+
+df %>% 
+  ggplot(aes_string(x = "PC1", y = "PC2")) + 
+  geom_point(size = 3, shape = 21, aes(fill = Site)) +
+  xlab(paste0("PC1: ", round(percentVar[1,2]), "% variance")) +
+  ylab(paste0("PC2: ", round(percentVar[2,2]), "% variance")) +
+  coord_fixed() +
+  scale_fill_manual(values = site.col) +
+  theme_bw() + #Set background color
+  theme(panel.border = element_blank(), # Set border
+        panel.grid.major = element_blank(), #Set major gridlines
+        panel.grid.minor = element_blank(), #Set minor gridlines
+        axis.line = element_line(colour = "black", size = 0.6), #Set axes color
+        plot.background=element_blank(), #Set the plot background
+        axis.title = element_text(size = 14) #Axis title size
+        ) #Axis text size and view plot
+
+ggplot(data = df, aes_string(x = "PC1", y = "PC2")) + 
+  geom_point(size = 3, shape = 21, aes(fill = `Distance (km)`)) +
+  xlab(paste0("PC1: ", round(percentVar[1,2]), "% variance")) +
+  ylab(paste0("PC2: ", round(percentVar[2,2]), "% variance")) +
+  coord_fixed() +
+  theme_bw() + #Set background color
+  theme(panel.border = element_blank(), # Set border
+        panel.grid.major = element_blank(), #Set major gridlines
+        panel.grid.minor = element_blank(), #Set minor gridlines
+        axis.line = element_line(colour = "black", size = 0.6), #Set axes color
+        plot.background=element_blank(), #Set the plot background
+        axis.title = element_text(size = 14) #Axis title size
+        ) #Axis text size and view plot
+
+pop_pca <- ggplot(data = df, aes_string(x = "PC1", y = "PC2")) + 
+  geom_point(aes(fill = Latitude), size = 3, shape = 21) +
+  scale_fill_gradient(
+  low = "#f7fcfb",   # very light blue
+  high = "#3f8f83",  # deep blue
+  name = "Latitude") +
+  new_scale_fill() +
+  geom_point(size = 3, shape = 21, alpha = 0.5, aes(fill = Longitude)) +
+  scale_fill_gradient(
+    low = "antiquewhite",
+    high = "lightsalmon",
+  name = "Longitude") +
+  xlab(paste0("PC1: ", round(percentVar[1,2]), "% variance")) +
+  ylab(paste0("PC2: ", round(percentVar[2,2]), "% variance")) +
+  coord_fixed() +
+  theme_bw() + #Set background color
+  theme(panel.border = element_blank(), # Set border
+        panel.grid.major = element_blank(), #Set major gridlines
+        panel.grid.minor = element_blank(), #Set minor gridlines
+        axis.line = element_line(colour = "black", size = 0.6), #Set axes color
+        plot.background=element_blank(), #Set the plot background
+        axis.title = element_text(size = 14) #Axis title size
+        ); pop_pca #Axis text size and view plot
+
+```
+
+3. Write results
+```{r}
+pdf("5-Mcapitata-genotyping/3-Output/4-Pop_structure/Ulithi23_ULFMv1.pop.pca.pdf", height = 5, width = 7)
+pop_pca
+dev.off()
+
+pdf("5-Mcapitata-genotyping/3-Output/4-Pop_structure/Ulithi23_ULFMv1.pop.pcaPV.pdf", height = 2, width = 2)
+pv_plot
+dev.off()
+```
+
+## STRUCTURE plot
+
+1. Load in data
+```{r}
+# Load 'Q' files
+Q <- read_table("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.admixture2.2.Q", col_names = c("Pop1", "Pop2"))
+# Q <- read_table("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.admixture2.2.meanQ", col_names = c("Pop1", "Pop2"))
+Q.order <- read_table("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.admixture2.fam", col_names = FALSE)$X1
+
+Q$ID <- Q.order
+rownames(Q) <- Q$ID
+```
+
+2. Combine sample and site metadata and STRUCTURE data
+```{r}
+# Make sure metadata is in the same order as 'Q' file
+meta <- filter(meta, ID %in% rownames(Q))
+all.equal(meta$ID, rownames(Q))
+
+str.df <- left_join(Q, meta, by="ID")
+str.df <- left_join(str.df, sites, by = join_by("Site" == "Island"))
+```
+
+
+Plot as scatterplot
+```{r}
+admixture1 <- data.frame("Site" = str.df$Site, "Ind" = str.df$ID, "Cluster1" = str.df$Pop1, "Cluster2" = str.df$Pop2)
+
+str_plot <- structure_plot(
+  admixture_df = admixture1,
+  type = "structure",
+  cluster_cols = c("#4571c3", "#ec7c32"),
+  site_dividers = TRUE,
+  divider_width = 0.4,
+  site_order = c(
+    "Falalop",
+    "Asor",
+    "Sorghlei",
+    "MogMog",
+    "Laam",
+    "Sohng",
+    "Pigleilei",
+    "Federai",
+    "Fetabul",
+    "Yealeil"
+    ),
+  labels = "site",
+  flip_axis = FALSE,
+  site_ticks_size = -0.05,
+  site_labels_y = -0.12,
+  site_labels_size = 3,
+  site_labels_angle = 45
+)+
+  # Adjust theme options
+  theme(
+    axis.title.y = element_text(size = 8, hjust = 1),
+    axis.text.y  = element_text(size = 5),
+  ); str_plot
+```
+3. Write results
+```{r}
+pdf("5-Mcapitata-genotyping/3-Output/4-Pop_structure/Ulithi23_ULFMv1.admixture.K2.pdf", height = 3, width = 10)
+str_plot
+dev.off()
+```
+
+## 3. Global summary of Fst, pi, and Dxy
+
+Read in data
+```{r}
+pop_metrics_by_window <- read_csv("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.pop_divergence.kins_removed.csv")
+```
+
+### Site by site genome average weighted by number of sites in each window
+
+Dxy
+```{r}
+global_dxy_weighted <- pop_metrics_by_window %>%
+  pivot_longer(
+    cols = starts_with("dxy_"),
+    names_to = "name",
+    values_to = "dxy"
+  ) %>%
+  mutate(pair = str_remove(name, "^dxy_")) %>%
+  separate(pair, into = c("pop1", "pop2"), sep = "_") %>%
+  group_by(pop1, pop2) %>%
+  summarise(
+    dxy_weighted = weighted.mean(dxy, w = sites, na.rm = TRUE),
+    total_sites = sum(sites[!is.na(dxy)], na.rm = TRUE),
+    n_windows = sum(!is.na(dxy)),
+    .groups = "drop"
+  )
+
+head(global_dxy_weighted)
+
+hist(global_dxy_weighted$dxy_weighted)
+```
+
+Fst
+```{r}
+global_fst_weighted <- pop_metrics_by_window %>%
+  pivot_longer(
+    cols = starts_with("Fst_"),
+    names_to = "name",
+    values_to = "fst"
+  ) %>%
+  mutate(pair = str_remove(name, "^Fst_")) %>%
+  separate(pair, into = c("pop1", "pop2"), sep = "_") %>%
+  group_by(pop1, pop2) %>%
+  summarise(
+    fst_weighted = weighted.mean(fst, w = sites, na.rm = TRUE),
+    total_sites = sum(sites[!is.na(fst)], na.rm = TRUE),
+    n_windows = sum(!is.na(fst)),
+    .groups = "drop"
+  )
+
+head(global_fst_weighted)
+
+hist(global_fst_weighted$fst_weighted)
+```
+
+pi
+```{r}
+global_pi_weighted <- pop_metrics_by_window %>%
+  pivot_longer(
+    cols = starts_with("pi_"),
+    names_to = "name",
+    values_to = "pi"
+  ) %>%
+  mutate(pop = str_remove(name, "^pi_")) %>%
+  group_by(pop) %>%
+  summarise(
+    pi_weighted = weighted.mean(pi, w = sites, na.rm = TRUE),
+    total_sites = sum(sites[!is.na(pi)], na.rm = TRUE),
+    n_windows = sum(!is.na(pi)),
+    .groups = "drop"
+  )
+
+head(global_pi_weighted)
+
+hist(global_pi_weighted$pi_weighted)
+```
+
+### Make summary plot
+
+Make a heatmap
+```{r}
+# set population order once
+pop_order <- c("Falalop", "Asor",	"MogMog",	"Sorghlei",	"Federai", "Fetabul", "Pigleilei",	"Laam", "Sohng", "Yealeil")
+
+label_df <- bind_rows(
+  # diagonal = pi
+  data_frame(
+    "pop1" = global_pi_weighted$pop,
+    "pop2" = global_pi_weighted$pop,
+    "measure" = "pi",
+    "x" = round(global_pi_weighted$pi_weighted, 6)
+    ),
+
+  # upper triangle = Fst
+  data_frame(
+    "pop1" = global_fst_weighted$pop1,
+    "pop2" = global_fst_weighted$pop2,
+    "measure" = "Fst",
+    "x" = round(global_fst_weighted$fst_weighted,6)
+    ),
+
+  # lower triangle = dxy
+  data_frame(
+    "pop1" = global_dxy_weighted$pop2,
+    "pop2" = global_dxy_weighted$pop1,
+    "measure" = "dxy",
+    "x" = round(global_dxy_weighted$dxy_weighted, 6)
+    )
+)
+
+popsummary <- label_df %>%
+  mutate(
+    pop1 = factor(pop1, levels = pop_order),
+    pop2 = factor(pop2, levels = pop_order)
+  )
+
+heatplot <- ggplot() +
+  # dxy in LOWER triangle
+  geom_tile(
+    data = popsummary %>% filter(measure == "dxy"),
+    aes(x = pop2, y = pop1, fill = x),
+    color = "black"
+  ) +
+  scale_fill_gradient2(
+    low = "#f7fcfb", high = "#a8d8cf", mid = "#c6e7df",
+    midpoint = mean((popsummary %>% filter(measure == "dxy"))$x, na.rm = TRUE),
+    limits = range((popsummary %>% filter(measure == "dxy"))$x, na.rm = TRUE),
+    space = "Lab",
+    name = "dxy"
+  ) +
+
+  new_scale_fill() +
+
+  # Fst in UPPER triangle
+  geom_tile(
+    data = popsummary %>% filter(measure == "Fst"),
+    aes(x = pop2, y = pop1, fill = x),
+    color = "black"
+  ) +
+  scale_fill_gradient2(
+    low = "white", high = "navajowhite3", mid = "navajowhite1",
+    midpoint = mean((popsummary %>% filter(measure == "Fst"))$x, na.rm = TRUE),
+    limits = range((popsummary %>% filter(measure == "Fst"))$x, na.rm = TRUE),
+    space = "Lab",
+    name = "Fst",
+    na.value = NA
+  ) +
+
+  new_scale_fill() +
+
+  # pi on diagonal
+  geom_tile(
+    data = popsummary %>% filter(measure == "pi"),
+    aes(x = pop1, y = pop2, fill = x),
+    color = "gray28", linewidth = 0.75
+  ) +
+  scale_fill_gradient2(
+    low = "white", high = "snow3", mid = "snow2",
+    midpoint = mean((popsummary %>% filter(measure == "pi"))$x, na.rm = TRUE),
+    limits = range((popsummary %>% filter(measure == "pi"))$x, na.rm = TRUE),
+    space = "Lab",
+    name = "pi",
+    na.value = NA
+  ) +
+
+  geom_text(
+    data = popsummary,
+    aes(x = pop2, y = pop1, label = x),
+    size = 3.5
+  ) +
+
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, vjust = 1, hjust = 1, size = 12),
+    axis.text.y = element_text(angle = 45, vjust = 1, hjust = 1, size = 12)
+  ) +
+  xlab("") +
+  ylab("") +
+  scale_x_discrete(limits = pop_order, drop = FALSE) +
+  scale_y_discrete(limits = pop_order, drop = FALSE) +
+  coord_fixed()
+
+heatplot
+```
+
+Save results
+```{r}
+pdf("5-Mcapitata-genotyping/3-Output/4-Pop_structure/Global_summary_stats_heatmap.kins_removed.pdf", height = 10, width = 10)
+heatplot
+dev.off()
+```
+
+

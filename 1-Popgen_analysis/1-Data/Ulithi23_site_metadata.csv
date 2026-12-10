@@ -1,0 +1,11 @@
+﻿site,island,latitude,longitude,distance_from_closest_jurisdiction_km,coral_density,diversity,divesity_density,presence,typhoon,exposure,ecological_cluster
+Falalop_Mens_House, Falalop,10.015109,139.786618,0,3.5,3,0.857142857,high,high,oceanic,purple
+Asor_Landing, Asor,10.028844,139.762458,0,5,1,0.2,high,high, lagoonal,red
+MogMog_Landing, MogMog,10.0853611,139.7085528,0,5,5,1,high,high, lagoonal,red
+Soghloi, Soghlei,10.0758333,139.7372222,3.31,5,5,1,low,high, lagoonal,red
+Federai_Landing, Federai,9.903333333,139.655,0,5,2,0.4,high,moderate, lagoonal,red
+Fetabul, Fetabul,9.865833333,139.6947222,6.02,4,1,0.25,low,high, lagoonal,red
+Pigleilei_In, Pigleilei,9.994722222,139.625,10.63,4,1,0.25,low,low,lagoonal,blue
+Laam, Laam,10.03444444,139.5913889,14.02,4,5,1.25,low,low,lagoonal,blue
+Sohng, Sohng,10.0036056,139.6138889,13.76,3.5,5,1.428571429,low,low,oceanic,blue
+Yealeil_In, Yealil,9.859166667,139.6244444,5.92,5,2,0.4,low,low,lagoonal,blue
