@@ -155,6 +155,35 @@ dev.off()
 
 ## Global summary of Fst, pi, and Dxy
 
+Summary statistics were computed using the Genomics General python scripts with the following commands:
+```{bash}
+# #Convert VCF to GENO format
+# python /home/erin/genomics_general/VCF_processing/parseVCFs.py \
+#        -i  01_Data/02_Filtered/1_VCFs/Ulithi23_ULFMv1.pop.allsites.filt.kins_removed.vcf.gz \
+#        --threads 24 | \
+#        bgzip > 01_Data/02_Filtered/1_VCFs/Ulithi23_ULFMv1.pop.allsites.filt.kins_removed.geno.gz
+
+# #Calculate summary statistics
+# python /home/erin/genomics_general/popgenWindows.py \
+#        -f phased \
+#        -w 10000 \
+#        -m 100 \
+#        -g 01_Data/02_Filtered/1_VCFs/Ulithi23_ULFMv1.pop.allsites.filt.kins_removed.geno.gz \
+#        -o 03_Results/03_Pop_Structure/Ulithi23_ULFMv1.pop_divergence.kins_removed.csv \
+#        -T 6 \
+#        -p Falalop \
+#        -p Asor \
+#        -p MogMog \
+#        -p Sorghlei \
+#        -p Federai \
+#        -p Fetabul \
+#        -p Pigleilei \
+#        -p Laam \
+#        -p Sohng \
+#        -p Yealeil \
+#        --popsFile 00_Resources/popfile.kins_removed.txt
+```
+
 Read in data
 ```{r}
 pop_metrics_by_window <- read_csv("1-Popgen_analysis/1-Data/Ulithi23_ULFMv1.pop_divergence.kins_removed.csv")
