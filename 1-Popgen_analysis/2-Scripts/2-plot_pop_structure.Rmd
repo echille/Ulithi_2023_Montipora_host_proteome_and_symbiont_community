@@ -6,7 +6,7 @@ date: "`r Sys.Date()`"
 ---
 
 ### Goal:
-To visualize results (I) PLINK2 PCA and (II) ADMIXTURE analysis. These were calculated from a VCF that was filtered to retain alleles in linkage equilibrium, with MAF < 0.05 and missingness < 0.1
+To visualize results (I) PLINK2 PCA and (II) global genetic diversity and divergence (Fst, pi, Dxy) analyses.
 
 
 ## Set up workspace
@@ -25,12 +25,15 @@ library(mapmixture)
 2. Read in metadata
 ```{r}
 ## Read metadata and join site info
-meta <- readr::read_csv("5-Mcapitata-genotyping/1-Data/WGS_sample_metadata.csv")
+meta <- readr::read_csv("1-Popgen_analysis/1-Data/WGS_sample_metadata.csv")
 meta$Site <- sub(" .*", "", meta$Site)
 meta$Site <- as.factor(meta$Site)
 row.names(meta) <- meta$ID
 
-sites <- readr::read_csv("5-Mcapitata-genotyping/1-Data/Ulithi23_site_metadata.csv")
+sites <- readr::read_csv("1-Popgen_analysis/1-Data/Ulithi23_site_metadata.csv")
+sites$island <- gsub("Soghlei", "Sorghlei", sites$island)
+sites$island <- gsub("Yealil", "Yealeil", sites$island)
+sites$site <- gsub("Soghloi", "Sorghlei", sites$site)
 ```
 
 3. Set colors for sites
@@ -53,8 +56,8 @@ site.col <- c(
 
 1. Load in PCA data
 ```{r}
-eigenval <- read.table("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.kins_removed.pca.eigenval", sep='\t', comment.char='', check.names=FALSE)
-eigenvec <- read.table("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.kins_removed.pca.eigenvec", sep='\t', header = FALSE, comment.char='', check.names=FALSE)
+eigenval <- read.table("1-Popgen_analysis/1-Data/Ulithi23_ULFMv1.kins_removed.pca.eigenval", sep='\t', comment.char='', check.names=FALSE)
+eigenvec <- read.table("1-Popgen_analysis/1-Data/Ulithi23_ULFMv1.kins_removed.pca.eigenvec", sep='\t', header = FALSE, comment.char='', check.names=FALSE)
 names(eigenvec) <- c("Fam_ID", "Ind_ID", paste("PC", seq(1,20), sep = ""))
 ```
 
@@ -81,7 +84,7 @@ all.equal(meta$ID, eigenvec$Ind_ID)
 
 df <- data.frame(meta, eigenvec)
 
-df <- left_join(df, sites, by = join_by("Site" == "Island"))
+df <- left_join(df, sites, by = join_by("Site" == "island"))
 
 df %>% 
   ggplot(aes_string(x = "PC1", y = "PC2")) + 
@@ -100,7 +103,7 @@ df %>%
         ) #Axis text size and view plot
 
 ggplot(data = df, aes_string(x = "PC1", y = "PC2")) + 
-  geom_point(size = 3, shape = 21, aes(fill = `Distance (km)`)) +
+  geom_point(size = 3, shape = 21, aes(fill = distance_from_closest_jurisdiction_km)) +
   xlab(paste0("PC1: ", round(percentVar[1,2]), "% variance")) +
   ylab(paste0("PC2: ", round(percentVar[2,2]), "% variance")) +
   coord_fixed() +
@@ -114,13 +117,13 @@ ggplot(data = df, aes_string(x = "PC1", y = "PC2")) +
         ) #Axis text size and view plot
 
 pop_pca <- ggplot(data = df, aes_string(x = "PC1", y = "PC2")) + 
-  geom_point(aes(fill = Latitude), size = 3, shape = 21) +
+  geom_point(aes(fill = latitude), size = 3, shape = 21) +
   scale_fill_gradient(
   low = "#f7fcfb",   # very light blue
   high = "#3f8f83",  # deep blue
   name = "Latitude") +
   new_scale_fill() +
-  geom_point(size = 3, shape = 21, alpha = 0.5, aes(fill = Longitude)) +
+  geom_point(size = 3, shape = 21, alpha = 0.5, aes(fill = longitude)) +
   scale_fill_gradient(
     low = "antiquewhite",
     high = "lightsalmon",
@@ -141,86 +144,20 @@ pop_pca <- ggplot(data = df, aes_string(x = "PC1", y = "PC2")) +
 
 3. Write results
 ```{r}
-pdf("5-Mcapitata-genotyping/3-Output/4-Pop_structure/Ulithi23_ULFMv1.pop.pca.pdf", height = 5, width = 7)
+pdf("1-Popgen_analysis/3-Output/Ulithi23_ULFMv1.pop.pca.pdf", height = 5, width = 7)
 pop_pca
 dev.off()
 
-pdf("5-Mcapitata-genotyping/3-Output/4-Pop_structure/Ulithi23_ULFMv1.pop.pcaPV.pdf", height = 2, width = 2)
+pdf("1-Popgen_analysis/3-Output/Ulithi23_ULFMv1.pop.pcaPV.pdf", height = 2, width = 2)
 pv_plot
 dev.off()
 ```
 
-## STRUCTURE plot
-
-1. Load in data
-```{r}
-# Load 'Q' files
-Q <- read_table("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.admixture2.2.Q", col_names = c("Pop1", "Pop2"))
-# Q <- read_table("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.admixture2.2.meanQ", col_names = c("Pop1", "Pop2"))
-Q.order <- read_table("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.admixture2.fam", col_names = FALSE)$X1
-
-Q$ID <- Q.order
-rownames(Q) <- Q$ID
-```
-
-2. Combine sample and site metadata and STRUCTURE data
-```{r}
-# Make sure metadata is in the same order as 'Q' file
-meta <- filter(meta, ID %in% rownames(Q))
-all.equal(meta$ID, rownames(Q))
-
-str.df <- left_join(Q, meta, by="ID")
-str.df <- left_join(str.df, sites, by = join_by("Site" == "Island"))
-```
-
-
-Plot as scatterplot
-```{r}
-admixture1 <- data.frame("Site" = str.df$Site, "Ind" = str.df$ID, "Cluster1" = str.df$Pop1, "Cluster2" = str.df$Pop2)
-
-str_plot <- structure_plot(
-  admixture_df = admixture1,
-  type = "structure",
-  cluster_cols = c("#4571c3", "#ec7c32"),
-  site_dividers = TRUE,
-  divider_width = 0.4,
-  site_order = c(
-    "Falalop",
-    "Asor",
-    "Sorghlei",
-    "MogMog",
-    "Laam",
-    "Sohng",
-    "Pigleilei",
-    "Federai",
-    "Fetabul",
-    "Yealeil"
-    ),
-  labels = "site",
-  flip_axis = FALSE,
-  site_ticks_size = -0.05,
-  site_labels_y = -0.12,
-  site_labels_size = 3,
-  site_labels_angle = 45
-)+
-  # Adjust theme options
-  theme(
-    axis.title.y = element_text(size = 8, hjust = 1),
-    axis.text.y  = element_text(size = 5),
-  ); str_plot
-```
-3. Write results
-```{r}
-pdf("5-Mcapitata-genotyping/3-Output/4-Pop_structure/Ulithi23_ULFMv1.admixture.K2.pdf", height = 3, width = 10)
-str_plot
-dev.off()
-```
-
-## 3. Global summary of Fst, pi, and Dxy
+## Global summary of Fst, pi, and Dxy
 
 Read in data
 ```{r}
-pop_metrics_by_window <- read_csv("5-Mcapitata-genotyping/1-Data/3-Pop_structure/Ulithi23_ULFMv1.pop_divergence.kins_removed.csv")
+pop_metrics_by_window <- read_csv("1-Popgen_analysis/1-Data/Ulithi23_ULFMv1.pop_divergence.kins_removed.csv")
 ```
 
 ### Site by site genome average weighted by number of sites in each window
@@ -403,7 +340,7 @@ heatplot
 
 Save results
 ```{r}
-pdf("5-Mcapitata-genotyping/3-Output/4-Pop_structure/Global_summary_stats_heatmap.kins_removed.pdf", height = 10, width = 10)
+pdf("1-Popgen_analysis/3-Output/Global_summary_stats_heatmap.kins_removed.pdf", height = 10, width = 10)
 heatplot
 dev.off()
 ```
